@@ -33,7 +33,7 @@ const CONFIG = {
   maxPlaybackRate: 1,
 
   // 動作確認用の講座を一番下に表示するか（公開する前に false に変える）
-  showTest: true,
+  showTest: false,
 
   // 講座の一覧（上から順に、groupごとにまとめて表示します）
   //   id    … 講座ごとの管理用の名前。半角英数字で、他と重ならないように。公開後は変えない
@@ -46,7 +46,7 @@ const CONFIG = {
     { id: "pre-survey", group: "実地研修の前に", type: "survey",
       title: "事前アンケート",
       note: "キックオフの前にご回答ください。",
-      url: "https://forms.gle/6xQTzjGbR95auLgf9" },
+      url: "https://script.google.com/macros/s/AKfycbyl4kLMpeZseWStyllil-ezLt8Xq0ryOGNuCxMACeTWeehXAvWF89iWDeBGxigscDOyZg/exec" },
     { id: "jas-movie", group: "実地研修の前に", type: "video",
       title: "JAS操作動画",
       note: "JASの操作手順を確認します。",
@@ -59,6 +59,10 @@ const CONFIG = {
       title: "商談ロープレ 7年型編",
       note: "7年型の商談の流れを、実地研修までに身につけます。",
       url: "https://www.youtube.com/watch?v=GQHomi_d2PY" },
+    { id: "ninshiki-test", group: "実地研修の前に", type: "survey",
+      title: "認識テスト",
+      note: "各動画視聴後にご回答ください。",
+      url: "" },
 
     { id: "after-survey", group: "実地研修の最終日", type: "survey",
       title: "研修アンケート",
