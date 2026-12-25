@@ -38,19 +38,25 @@ const CONFIG = {
   // 講座の一覧（上から順に、groupごとにまとめて表示します）
   //   id    … 講座ごとの管理用の名前。半角英数字で、他と重ならないように。公開後は変えない
   //   group … 見出し。同じ名前のものが1つにまとまります
-  //   type  … "survey"＝アンケート　"report"＝数値報告　"video"＝動画
+  //   type  … "survey"＝アンケート　"report"＝数値報告　"video"＝動画　"set"＝順番に見る動画のまとまり
   //   title … 講座名
   //   note  … 説明（"" でも可）
   //   url   … GoogleフォームのURL、またはYouTubeのURL。"" にすると「準備中」と表示します
+  //   videos … type が "set" のときだけ。上から順に、前の動画を見終わると次が見られます
   courses: [
     { id: "pre-survey", group: "実地研修の前に", type: "survey",
       title: "事前アンケート",
       note: "キックオフの前にご回答ください。",
       url: "https://script.google.com/macros/s/AKfycbyl4kLMpeZseWStyllil-ezLt8Xq0ryOGNuCxMACeTWeehXAvWF89iWDeBGxigscDOyZg/exec" },
-    { id: "jas-movie", group: "実地研修の前に", type: "video",
+    { id: "jas-movie", group: "実地研修の前に", type: "set",
       title: "JAS操作動画",
-      note: "JASの操作手順を確認します。",
-      url: "" },
+      note: "JASの操作手順を確認します。①から順番にご覧ください。",
+      videos: [
+        { id: "jas-1", title: "①プライスリスト見積【JAS見積作成方法】", url: "https://youtu.be/2BMOaY3sdec" },
+        { id: "jas-2", title: "②その他機能紹介【JAS見積作成方法】", url: "https://youtu.be/gCHP2h3iGow" },
+        { id: "jas-3", title: "③グレード変更・年数切替【JAS見積作成方法】", url: "https://youtu.be/kcKSztPPOOw" },
+        { id: "jas-4", title: "④手動見積【JAS見積作成方法】", url: "https://youtu.be/NZlDqWVQdgA" }
+      ] },
     { id: "roleplay-task", group: "実地研修の前に", type: "video",
       title: "商談ロープレ 事前課題",
       note: "セブンマックスの商談ロープレの課題動画です。",
@@ -212,6 +218,19 @@ main.wrap{padding-top:20px;padding-bottom:48px}
 .card .go{display:block;margin-top:12px;font-weight:700;color:var(--navy)}
 .strip{display:block;height:10px;border-radius:3px;background:var(--track)}
 
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px;list-style:none;margin:14px 0 0;padding:0}
+.thumb{display:flex;flex-direction:column;width:100%;height:100%;padding:0 0 14px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer}
+.thumb.now{border:2px solid var(--red)}
+.thumb:hover:not(:disabled){border-color:var(--navy);box-shadow:0 2px 10px rgba(44,51,105,.14)}
+.thumb:disabled{cursor:not-allowed;background:var(--ground);color:var(--sub)}
+.thumb .pic{position:relative;display:block;aspect-ratio:16/9;background:#14172B}
+.thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.thumb.locked img{filter:grayscale(1);opacity:.4}
+.thumb .mark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:rgba(20,23,43,.78);color:#fff;font-size:1.3rem}
+.thumb .strip{border-radius:0;height:8px}
+.thumb b{margin:12px 14px 8px;line-height:1.5}
+.thumb .top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:auto 14px 0;font-size:.86rem;font-weight:700;color:var(--navy);min-height:30px}
+.thumb.locked .top{color:var(--sub);font-weight:400}
 .back{background:none;border:0;color:var(--navy);font-weight:700;padding:8px 0;min-height:44px;cursor:pointer}
 .back:hover{text-decoration:underline}
 .lesson{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;margin-top:4px}
@@ -330,6 +349,12 @@ function youtubeId(url){
   return m ? m[1] : "";
 }
 const COURSES = CONFIG.courses.map(c => {
+  if (c.type === "set"){
+    const set = { id: String(c.id), type: "set", title: c.title, note: c.note || "", group: c.group || "講座" };
+    set.videos = (c.videos || []).map(v => ({ id: String(v.id), type: "video", title: v.title, note: v.note || "", src: youtubeId(v.url), parent: set })).filter(v => v.src);
+    set.src = set.videos.map(v => v.src).join(","); set.ready = !!set.src; set.badUrl = !set.ready && !!(c.videos || []).length;
+    return set;
+  }
   const url = String(c.url || "").trim();
   const demo = url.match(/^demo:(\d+)$/);
   const src = c.type !== "video" ? (/^https?:\/\//.test(url) ? url : "") : demo ? url : youtubeId(url);
@@ -337,6 +362,7 @@ const COURSES = CONFIG.courses.map(c => {
            demo: demo ? Math.max(1, Number(demo[1])) : 0, ready: !!src, badUrl: !!url && !src };
 });
 const READY = COURSES.filter(c => c.ready);
+const PARTS = READY.flatMap(c => c.videos || []);   // まとまりの中の動画
 
 /* ---------- 保存（localStorage） ---------- */
 const STORE_KEY = "proKenshuPortal.new.v1";
@@ -365,6 +391,15 @@ function rec(c){
     all[c.id] = { src: c.src, bits: "", pct: 0, done: false, pos: 0, opened: false, sentPct: 0, sentDone: false };
   return all[c.id];
 }
+
+/* まとまりの進み具合は、中の動画の平均。全部終わったら完了 */
+function syncSet(set){
+  const r = rec(set), list = set.videos.map(rec);
+  r.pct = Math.max(r.pct, Math.floor(list.reduce((n, x) => n + (x.done ? 100 : x.pct), 0) / list.length));
+  if (list.every(x => x.done)) r.done = true;
+}
+const nextPart = v => v.parent.videos[v.parent.videos.indexOf(v) + 1];
+const isLocked = v => { const i = v.parent.videos.indexOf(v); return i > 0 && !rec(v).done && !rec(v.parent.videos[i - 1]).done; };
 
 const unpack = hex => {
   const a = new Uint8Array(SLOTS);
@@ -468,9 +503,11 @@ class Tracker {
     r.pct = pct;
     const finished = !r.done && pct >= CONFIG.completePercent;
     if (finished) r.done = true;
+    if (this.c.parent) syncSet(this.c.parent);
     this.store(performance.now());
     this.onChange(finished);
-    if (finished || pct - r.sentPct >= 10) report();
+    const sent = this.c.parent ? rec(this.c.parent) : r;
+    if (finished || sent.pct - sent.sentPct >= 10) report();
   }
   store(now){ this.savedAt = now; this.r.bits = pack(this.slots); save(); }
   nextUnseen(){
@@ -646,13 +683,18 @@ function stateBadge(c, r){
 }
 function card(c){
   const r = c.ready ? rec(c) : null, strip = el("span", { class: "strip" });
+  const movie = c.type === "video" || c.type === "set";
   if (r && c.type === "video") paintStrip(strip, segments(unpack(r.bits)), r.done);
-  const label = c.type !== "video" ? (r && r.done ? "もう一度開く" : c.type === "report" ? "報告する" : "回答する")
-    : r && r.done ? "もう一度見る" : r && r.pos > 1 ? "続きから見る" : "視聴する";
+  if (r && c.type === "set"){
+    const n = c.videos.length, segs = c.videos.map(v => segments(unpack(rec(v).bits)));
+    paintStrip(strip, Array.from({ length: SEGS }, (_, s) => { const k = Math.floor(s * n / SEGS); return rec(c.videos[k]).done || segs[k][Math.floor(s * n % SEGS)]; }), r.done);
+  }
+  const label = !movie ? (r && r.done ? "もう一度開く" : c.type === "report" ? "報告する" : "回答する")
+    : r && r.done ? "もう一度見る" : r && (r.pos > 1 || (c.type === "set" && r.pct > 0)) ? "続きから見る" : "視聴する";
   return el("li", {}, el("button", { class: "card", type: "button", disabled: !c.ready, onclick: () => go(c.id) },
-    el("span", { class: "top" }, { survey: "アンケート", report: "フォーム" }[c.type] || "動画", stateBadge(c, r)),
+    el("span", { class: "top" }, { survey: "アンケート", report: "フォーム" }[c.type] || (c.type === "set" && c.ready ? `動画 ${c.videos.length}本` : "動画"), stateBadge(c, r)),
     el("b", {}, c.title), el("span", { class: "note" }, c.note),
-    el("span", { class: "foot" }, c.type === "video" && c.ready && strip, c.ready && el("span", { class: "go" }, label + " ›"))));
+    el("span", { class: "foot" }, movie && c.ready && strip, c.ready && el("span", { class: "go" }, label + " ›"))));
 }
 function viewList(){
   const done = READY.filter(c => rec(c).done).length, total = READY.length, all = total > 0 && done === total, ev = nextEvent();
@@ -716,7 +758,7 @@ function viewReview(){
 }
 
 /* ---------- 画面：アンケート ---------- */
-const backBtn = () => el("button", { class: "back", type: "button", onclick: () => go("") }, "‹ 一覧に戻る");
+const backBtn = set => el("button", { class: "back", type: "button", onclick: () => go(set ? set.id : "") }, set ? `‹ ${set.title}の一覧に戻る` : "‹ 一覧に戻る");
 function viewSurvey(c){
   const r = rec(c);
   const fin = el("button", { class: "btn", type: "button", disabled: !r.opened || r.done, onclick: () => {
@@ -728,6 +770,25 @@ function viewSurvey(c){
       el("a", { class: "btn main", href: c.src, target: "_blank", rel: "noopener", onclick: () => { r.opened = true; save(); fin.disabled = r.done; } }, "フォームを開く"), fin)));
 }
 
+/* ---------- 画面：順番に見る動画の一覧 ---------- */
+function viewSet(c){
+  const r = rec(c), done = c.videos.filter(v => rec(v).done).length, now = c.videos.find(v => !rec(v).done);
+  $("view").replaceChildren(backBtn(), el("section", { class: "lesson" },
+    el("h2", {}, c.title), el("p", {}, c.note),
+    el("div", { class: "watch", style: "margin-top:14px" }, el("strong", {}, r.done ? "✅ すべて完了" : `${done}/${c.videos.length}本 完了`),
+      !r.done && el("span", {}, "見終わると、次の動画が見られます")),
+    el("ul", { class: "thumbs" }, c.videos.map((v, i) => {
+      const x = rec(v), locked = isLocked(v), strip = el("span", { class: "strip" });
+      paintStrip(strip, segments(unpack(x.bits)), x.done);
+      return el("li", {}, el("button", { class: "thumb" + (locked ? " locked" : "") + (v === now ? " now" : ""), type: "button", disabled: locked, onclick: () => go(v.id) },
+        el("span", { class: "pic" }, el("img", { src: `https://i.ytimg.com/vi/${v.src}/hqdefault.jpg`, alt: "", loading: "lazy" }),
+          el("span", { class: "mark", "aria-hidden": "true" }, locked ? "🔒" : "▶")),
+        strip, el("b", {}, v.title),
+        el("span", { class: "top" }, locked ? `${"①②③④⑤⑥⑦⑧⑨⑩"[i - 1] || "前の動画"}を見終わると視聴できます`
+          : x.done ? "もう一度見る ›" : x.pos > 1 ? "続きから見る ›" : "視聴する ›", locked ? null : stateBadge({ ready: true, type: "video" }, x))));
+    }))));
+}
+
 /* ---------- 画面：動画 ---------- */
 function viewVideo(c){
   const r = rec(c), strip = el("div", { class: "strip", role: "img" }), pct = el("strong"), holder = el("div", { class: "msg" }, "動画を読み込んでいます…");
@@ -735,18 +796,21 @@ function viewVideo(c){
   const unseen = el("button", { class: "btn main", type: "button", onclick: () => {
     const p = current && current.player; if (!p || !p.seekTo || !(p.getDuration() > 0)) return;
     p.seekTo(tracker.nextUnseen(), true); p.playVideo(); } }, "見ていないところから再生");
+  const nx = c.parent && nextPart(c);
+  const next = el("button", { class: "btn main", type: "button", hidden: true, onclick: () => go(nx ? nx.id : c.parent.id) }, nx ? "次の動画へ進む" : "動画の一覧に戻る");
   const draw = () => {
+    next.hidden = !c.parent || !r.done;
     paintStrip(strip, segments(tracker.slots), r.done);
     strip.setAttribute("aria-label", `視聴済み ${r.pct}%`);
     pct.textContent = r.done ? "✅ 完了" : `視聴済み ${r.pct}%`;
     unseen.hidden = r.done || r.pct === 0;
   };
-  const tracker = new Tracker(c, finished => { draw(); if (finished) toast("✅ この講座を完了しました。"); });
-  $("view").replaceChildren(backBtn(), el("section", { class: "lesson" },
+  const tracker = new Tracker(c, finished => { draw(); if (finished) toast(nx ? "✅ 完了しました。次の動画が見られるようになりました。" : c.parent ? "✅ すべての動画を完了しました。" : "✅ この講座を完了しました。"); });
+  $("view").replaceChildren(backBtn(c.parent), el("section", { class: "lesson" },
     el("h2", {}, c.title), el("p", {}, c.note), screen,
     el("div", { class: "watch" }, pct, el("span", {}, `${CONFIG.completePercent}%以上で完了`)), strip,
     el("p", { class: "legend" }, "色の付いた部分が、見た場所です。早送りや飛ばした部分は数えません。"),
-    el("div", { class: "actions" }, unseen)));
+    el("div", { class: "actions" }, unseen, next)));
   draw();
   const session = current = { tracker, player: null };
   const start = r.done ? 0 : r.pos;
@@ -781,7 +845,8 @@ function render(keep){
   const u = me(), who = $("who");
   who.hidden = !u;
   if (u) who.replaceChildren(u.store, el("br"), u.name + " さん");
-  const c = u && READY.find(x => x.id === page);
+  let c = u && (READY.find(x => x.id === page) || PARTS.find(x => x.id === page));
+  if (c && c.parent && isLocked(c)) c = c.parent;   // まだ見られない動画を直接開いたときは一覧を出す
   $("tabs").hidden = !u;
   document.querySelectorAll("#tabs button").forEach(b => {
     if (b.dataset.page === (page === "_schedule" || page === "_review" ? page : page === "_name" ? null : "")) b.setAttribute("aria-current", "page");
@@ -791,6 +856,7 @@ function render(keep){
   else if (page === "_schedule") viewSchedule();
   else if (page === "_review") viewReview();
   else if (!c) viewList();
+  else if (c.type === "set") viewSet(c);
   else if (c.type !== "video") viewSurvey(c);
   else viewVideo(c);
   sendLabel(); if (!keep) scrollTo(0, 0);
