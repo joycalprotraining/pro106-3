@@ -238,6 +238,11 @@ main.wrap{padding-top:20px;padding-bottom:48px}
 .lesson>p{color:var(--sub);font-size:.94rem}
 .screen{position:relative;aspect-ratio:16/9;background:#14172B;border-radius:8px;overflow:hidden;margin:16px 0;color:#fff}
 .screen iframe,.screen>div{position:absolute;inset:0;width:100%;height:100%;border:0}
+.screen iframe{pointer-events:none}.screen.tap iframe{pointer-events:auto}
+.controls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:6px}
+.controls .btn{padding:10px 8px;gap:6px}
+.clock{text-align:right;color:var(--sub);font-size:.88rem;font-variant-numeric:tabular-nums;margin-bottom:12px}
+@media (max-width:560px){.controls{grid-template-columns:1fr 1fr}}
 .msg{display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;font-size:.95rem}
 .watch{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px}
 .watch strong{font-size:1.1rem}
@@ -796,6 +801,27 @@ function viewVideo(c){
   const unseen = el("button", { class: "btn main", type: "button", onclick: () => {
     const p = current && current.player; if (!p || !p.seekTo || !(p.getDuration() > 0)) return;
     p.seekTo(tracker.nextUnseen(), true); p.playVideo(); } }, "見ていないところから再生");
+  let ended = r.pct > 0 && r.pos < 1;   // 最後まで行ったのに完了していないときだけ「見ていないところから再生」を出す
+  /* 操作ボタン。動画の画面は直接さわれないので、操作はここだけで行う */
+  let tapTimer, clockTimer;
+  const act = (icon, label, fn) => el("button", { class: "btn", type: "button", disabled: true, onclick: () => {
+    const p = current === session && session.player; if (p && p.getPlayerState) fn(p); } }, el("span", { "aria-hidden": "true" }, icon), label);
+  const start1 = p => {
+    p.playVideo(); clearTimeout(tapTimer);
+    // スマホによっては最初の1回だけ動画に直接ふれないと始まらないため、そのときだけさわれるようにする
+    tapTimer = setTimeout(() => { if (current === session && ![1, 3].includes(p.getPlayerState())){ screen.classList.add("tap"); toast("再生が始まらないときは、動画の画面を1回押してください。"); } }, 3000);
+  };
+  const muteBtn = act("🔇", "消音", p => { const on = !p.isMuted(); on ? p.mute() : p.unMute(); showMute(on); });
+  const showMute = on => { muteBtn.replaceChildren(el("span", { "aria-hidden": "true" }, on ? "🔊" : "🔇"), on ? "消音を解除" : "消音"); };
+  const buttons = [act("▶", "動画再生", start1), act("⏸", "一時停止", p => { clearTimeout(tapTimer); p.pauseVideo(); }),
+    act("⏪", "15秒戻す", p => p.seekTo(Math.max(0, p.getCurrentTime() - 15), true)), muteBtn];
+  const mmss = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  const clock = el("p", { class: "clock" }, "0:00 / 0:00");
+  const controls = el("div", { hidden: !!c.demo }, el("div", { class: "controls", role: "group", "aria-label": "動画の操作" }, buttons), clock);
+  const ready = p => {
+    buttons.forEach(b => b.disabled = false); showMute(p.isMuted());
+    clockTimer = setInterval(() => { if (current !== session) return clearInterval(clockTimer); clock.textContent = mmss(p.getCurrentTime() || 0) + " / " + mmss(p.getDuration() || 0); }, 500);
+  };
   const nx = c.parent && nextPart(c);
   const next = el("button", { class: "btn main", type: "button", hidden: true, onclick: () => go(nx ? nx.id : c.parent.id) }, nx ? "次の動画へ進む" : "動画の一覧に戻る");
   const draw = () => {
@@ -803,18 +829,18 @@ function viewVideo(c){
     paintStrip(strip, segments(tracker.slots), r.done);
     strip.setAttribute("aria-label", `視聴済み ${r.pct}%`);
     pct.textContent = r.done ? "✅ 完了" : `視聴済み ${r.pct}%`;
-    unseen.hidden = r.done || r.pct === 0;
+    unseen.hidden = r.done || !ended;
   };
   const tracker = new Tracker(c, finished => { draw(); if (finished) toast(nx ? "✅ 完了しました。次の動画が見られるようになりました。" : c.parent ? "✅ すべての動画を完了しました。" : "✅ この講座を完了しました。"); });
   $("view").replaceChildren(backBtn(c.parent), el("section", { class: "lesson" },
-    el("h2", {}, c.title), el("p", {}, c.note), screen,
+    el("h2", {}, c.title), el("p", {}, c.note), screen, controls,
     el("div", { class: "watch" }, pct, el("span", {}, `${CONFIG.completePercent}%以上で完了`)), strip,
     el("p", { class: "legend" }, "色の付いた部分が、見た場所です。早送りや飛ばした部分は数えません。"),
     el("div", { class: "actions" }, unseen, next)));
   draw();
   const session = current = { tracker, player: null };
   const start = r.done ? 0 : r.pos;
-  const onState = st => { if (current !== session) return; tracker.tick(); if (st === 2 || st === 0){ tracker.store(performance.now()); report(); } };
+  const onState = st => { if (current !== session) return; if (st === 1) screen.classList.remove("tap"); tracker.tick(); if (st === 0){ ended = true; draw(); } if (st === 2 || st === 0){ tracker.store(performance.now()); report(); } };
   const fail = text => { if (current === session) screen.replaceChildren(el("div", { class: "msg" }, text)); };
 
   if (c.demo){
@@ -827,9 +853,9 @@ function viewVideo(c){
     const spot = el("div"); screen.replaceChildren(spot);
     session.player = new YT.Player(spot, {
       width: "100%", height: "100%", videoId: c.src,
-      playerVars: { rel: 0, playsinline: 1, hl: "ja", start: Math.floor(start), origin: location.origin },
+      playerVars: { rel: 0, playsinline: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, hl: "ja", start: Math.floor(start), origin: location.origin },
       events: {
-        onReady: () => { if (current === session) tracker.attach(session.player); },
+        onReady: () => { if (current !== session) return; session.player.getIframe().tabIndex = -1; tracker.attach(session.player); ready(session.player); },
         onStateChange: e => onState(e.data),
         onPlaybackRateChange: () => checkRate(session.player),
         onError: e => fail(youtubeError(e.data))
